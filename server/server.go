@@ -145,5 +145,8 @@ func (srv *Server) Stop() error {
 	srv.controller.Close()
 	gracefulCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	return srv.httpServer.Shutdown(gracefulCtx)
+	shutdownErr := srv.httpServer.Shutdown(gracefulCtx)
+	// Close the engine last, once no request can use it: this gives up the
+	// leadership right away instead of letting followers wait for it to expire.
+	return errors.Join(shutdownErr, srv.store.Close())
 }
