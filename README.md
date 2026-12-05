@@ -27,6 +27,7 @@ For the storage, the ETCD is used as the default storage now. Welcome to contrib
 - ETCD
 - Zookeeper
 - Consul by HashiCorp
+- Kubernetes (Secrets and a Lease in the controller's namespace)
 - Embedded Raft storage (experimental)
 
 ### Run the controller server
@@ -89,6 +90,63 @@ curl -XPOST -d '{"id":4, "operation":"remove"}'  http://127.0.0.1:9379/api/v1/ra
 
 # List all the peer nodes
 curl http://127.0.0.1:9379/api/v1/raft/peers
+```
+
+### Run server with the Kubernetes engine
+
+The `kubernetes` engine lets the controller run natively in a Kubernetes cluster without an external etcd, ZooKeeper or Consul. Metadata is stored as one Secret per key, and the leader is elected through a `coordination.k8s.io` Lease. Both live in the controller's namespace.
+
+```yaml
+storage_type: kubernetes
+
+kubernetes:
+  namespace: ""                   # default: the pod's namespace, or "default" outside a pod
+  kubeconfig: ""                  # default: in-cluster config
+  lease_name: kvrocks-controller  # default: kvrocks-controller
+  lease_duration: 15s             # default: 15s
+  renew_deadline: 10s             # default: 10s
+  retry_period: 2s                # default: 2s
+```
+
+- `namespace`: where the metadata Secrets and the leader Lease are kept.
+- `kubeconfig`: path to a kubeconfig file. Leave it empty when running in a pod.
+- `lease_name`: name of the leader Lease. It also isolates metadata, so controllers that share a namespace must use different names.
+- `lease_duration`, `renew_deadline`, `retry_period`: leader election timings. They must satisfy `lease_duration > renew_deadline > 1.2 * retry_period`.
+
+See [config/config-kubernetes.yaml](config/config-kubernetes.yaml) for a complete example. A single value can be at most 1 MiB (1048576 bytes), which is the Kubernetes limit for a Secret.
+
+#### Required RBAC
+
+The controller's ServiceAccount needs these namespaced permissions and nothing else:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: kvrocks-controller
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list", "create", "update", "delete"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "create", "update"]
+```
+
+Bind it to the ServiceAccount with a RoleBinding. The Secrets contain the cluster topology, including Kvrocks node passwords, so restrict who else can read Secrets in this namespace.
+
+#### Pod address
+
+Followers redirect API calls to the leader by the address it registered, so each pod must advertise its own IP. Set these environment variables and don't set `addr` in the config file, because an `addr` key overrides them:
+
+```yaml
+env:
+  - name: KVROCKS_CONTROLLER_HTTP_HOST
+    valueFrom:
+      fieldRef:
+        fieldPath: status.podIP
+  - name: KVROCKS_CONTROLLER_HTTP_PORT
+    value: "9379"
 ```
 
 ### Use client to interact with the controller server
