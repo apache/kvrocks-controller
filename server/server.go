@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/apache/kvrocks-controller/store/engine/consul"
+	k8sengine "github.com/apache/kvrocks-controller/store/engine/kubernetes"
 	"github.com/apache/kvrocks-controller/store/engine/raft"
 
 	"github.com/gin-gonic/gin"
@@ -53,34 +54,9 @@ type Server struct {
 }
 
 func NewServer(cfg *config.Config) (*Server, error) {
-	var persist engine.Engine
-	var err error
-
-	sessionID := helper.GenerateSessionID(cfg.Addr)
-	storageType := strings.ToLower(cfg.StorageType)
-	switch storageType {
-	case "etcd":
-		logger.Get().Info("Use Etcd as store")
-		persist, err = etcd.New(sessionID, cfg.Etcd)
-	case "zookeeper":
-		logger.Get().Info("Use Zookeeper as store")
-		persist, err = zookeeper.New(sessionID, cfg.Zookeeper)
-	case "raft":
-		logger.Get().Info("Use Raft as store")
-		persist, err = raft.New(cfg.Raft)
-	case "consul":
-		logger.Get().Info("Use Consul as store")
-		persist, err = consul.New(sessionID, cfg.Consul)
-	default:
-		logger.Get().Info("Use Etcd as default store")
-		persist, err = etcd.New(sessionID, cfg.Etcd)
-	}
-
+	persist, err := newEngine(cfg, helper.GenerateSessionID(cfg.Addr))
 	if err != nil {
 		return nil, err
-	}
-	if persist == nil {
-		return nil, fmt.Errorf("no found any store config")
 	}
 
 	clusterStore := store.NewClusterStore(persist)
@@ -95,6 +71,30 @@ func NewServer(cfg *config.Config) (*Server, error) {
 		config:     cfg,
 		engine:     gin.New(),
 	}, nil
+}
+
+// newEngine builds the metadata storage engine selected by cfg.StorageType.
+func newEngine(cfg *config.Config, sessionID string) (engine.Engine, error) {
+	switch strings.ToLower(cfg.StorageType) {
+	case "etcd":
+		logger.Get().Info("Use Etcd as store")
+		return etcd.New(sessionID, cfg.Etcd)
+	case "zookeeper":
+		logger.Get().Info("Use Zookeeper as store")
+		return zookeeper.New(sessionID, cfg.Zookeeper)
+	case "raft":
+		logger.Get().Info("Use Raft as store")
+		return raft.New(cfg.Raft)
+	case "consul":
+		logger.Get().Info("Use Consul as store")
+		return consul.New(sessionID, cfg.Consul)
+	case "kubernetes":
+		logger.Get().Info("Use Kubernetes as store")
+		return k8sengine.New(sessionID, cfg.Kubernetes)
+	default:
+		logger.Get().Info("Use Etcd as default store")
+		return etcd.New(sessionID, cfg.Etcd)
+	}
 }
 
 func (srv *Server) startAPIServer() {

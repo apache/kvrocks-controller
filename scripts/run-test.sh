@@ -23,6 +23,23 @@ then
     go install gotest.tools/gotestsum@latest
 fi
 
+# Integration tests of the Kubernetes storage engine run against envtest
+# (kube-apiserver + etcd binaries); they are skipped when the binaries are
+# unavailable.
+if [ -z "$KUBEBUILDER_ASSETS" ]; then
+    go install sigs.k8s.io/controller-runtime/tools/setup-envtest@release-0.20 || true
+    GOBIN_DIR=$(go env GOBIN)
+    if [ -z "$GOBIN_DIR" ]; then
+        GOBIN_DIR="$(go env GOPATH)/bin"
+    fi
+    if KUBEBUILDER_ASSETS=$("$GOBIN_DIR/setup-envtest" use 1.32.x -p path); then
+        export KUBEBUILDER_ASSETS
+    else
+        unset KUBEBUILDER_ASSETS
+        echo "envtest binaries are unavailable; skipping Kubernetes engine integration tests"
+    fi
+fi
+
 FORMAT="testname"
 if [ "$GITHUB_ACTIONS" == "true" ]; then
   FORMAT="github-actions"

@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	"github.com/apache/kvrocks-controller/store/engine/consul"
+	k8sengine "github.com/apache/kvrocks-controller/store/engine/kubernetes"
 	"github.com/apache/kvrocks-controller/store/engine/raft"
 
 	"github.com/go-playground/validator/v10"
@@ -72,6 +73,7 @@ type Config struct {
 	Zookeeper   *zookeeper.Config `yaml:"zookeeper"`
 	Raft        *raft.Config      `yaml:"raft"`
 	Consul      *consul.Config    `yaml:"consul"`
+	Kubernetes  *k8sengine.Config `yaml:"kubernetes"`
 	Admin       AdminConfig       `yaml:"admin"`
 	Controller  *ControllerConfig `yaml:"controller"`
 	Log         *LogConfig        `yaml:"log"`

@@ -1,0 +1,50 @@
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+
+# `addr` is intentionally omitted: in a pod, set KVROCKS_CONTROLLER_HTTP_HOST to
+# the pod IP (downward API: status.podIP) and KVROCKS_CONTROLLER_HTTP_PORT to
+# 9379, so followers redirect API calls to the leader's pod. An `addr` key in
+# this file would override those variables.
+
+# Which store engine should be used by controller
+# options: etcd, zookeeper, raft, consul, kubernetes
+#
+# default: etcd
+storage_type: kubernetes
+
+# Metadata is stored as one Secret per key and the leader is elected through a
+# coordination.k8s.io Lease, both in `namespace`. See the README for the
+# required RBAC rules.
+kubernetes:
+  # Defaults to the pod's own namespace, or "default" outside a pod.
+  namespace: ""
+  # Path to a kubeconfig file. Empty means in-cluster config.
+  kubeconfig: ""
+  # Name of the leader Lease. Controllers sharing a namespace must use
+  # different names; their metadata is isolated by it.
+  lease_name: kvrocks-controller
+  # Leader election timings; they must satisfy
+  # lease_duration > renew_deadline > 1.2 * retry_period.
+  lease_duration: 15s
+  renew_deadline: 10s
+  retry_period: 2s
+
+controller:
+  failover:
+    ping_interval_seconds: 3
+    max_ping_count: 5
